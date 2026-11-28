@@ -30,4 +30,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <!-- Élesben fölösleges, nagy fájlok kihagyása (kisebb csomag, gyorsabb hideg indulás): a Blazor hibakereső proxy csak
+       fejlesztéskor fut, az MSAL natív brokerét (Windows-bejelentkezés) az SQL-kapcsolat nem használja. -->
+  <Target Name="TrimPublishOutput" AfterTargets="Publish">
+    <RemoveDir Directories="$(PublishDir)BlazorDebugProxy" />
+    <Delete Files="$(PublishDir)libmsalruntime.so" />
+  </Target>
+
 </Project>

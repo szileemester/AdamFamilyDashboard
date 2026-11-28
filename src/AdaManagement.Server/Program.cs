@@ -7,6 +7,12 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 
+// Hideg indulás mérése: a naplóban „[indulás]” sorok mutatják, mennyi idő telt el a folyamat indulása óta az egyes
+// lépésekig (futtatókörnyezet betöltése, szolgáltatások, figyelés, első kérés, adatbázis).
+var processStart = System.Diagnostics.Process.GetCurrentProcess().StartTime;
+void Mark(string step) => Console.WriteLine($"[indulás] {step}: {(DateTime.Now - processStart).TotalSeconds:0.0} mp");
+Mark("Program eleje");
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(
@@ -33,21 +39,31 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 });
 
 var app = builder.Build();
+Mark("Szolgáltatások kész (Build)");
 
 // Hideg indulás: az alvó Azure SQL ébredése (és az EF-modell felépítése) induljon el már most, a szerver indulásával
 // párhuzamosan, ne csak az első kéréskor. Nem időzített ping: csak akkor fut, amikor a szerver amúgy is felébred.
 app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(async () =>
 {
+    Mark("A szerver figyel");
     try
     {
         using var scope = app.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<AppDbContext>().Settings.AnyAsync();
+        Mark("Adatbázis kész");
     }
     catch (Exception ex)
     {
         app.Logger.LogInformation(ex, "Az adatbázis előzetes ébresztése nem sikerült; az első kérés újrapróbálja.");
     }
 }));
+
+var firstRequestDone = 0;
+app.Use(async (ctx, next) =>
+{
+    await next(ctx);
+    if (Interlocked.Exchange(ref firstRequestDone, 1) == 0) Mark($"Első kérés kiszolgálva ({ctx.Request.Path})");
+});
 
 app.UseForwardedHeaders();
 
@@ -85,6 +101,7 @@ app.MapApi();
 // A kliens összes statikus fájlja (a _framework és az ujjlenyomatos pl. js/ambient.<hash>.js is) – a UseStaticFiles ezeket nem ismeri.
 app.MapStaticAssets();
 app.MapFallbackToFile("index.html");
+Mark("Útvonalak kész (indul a webszerver)");
 
 app.Run();
 

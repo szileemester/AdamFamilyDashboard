@@ -73,6 +73,8 @@ resource web 'Microsoft.Web/sites@2023-12-01' = {
       appSettings: [
         { name: 'ASPNETCORE_ENVIRONMENT', value: 'Production' }
         { name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED', value: 'true' }
+        // Csomagból futtatás: gyorsabb hideg indulás (az app egy zipként csatolódik fel).
+        { name: 'WEBSITE_RUN_FROM_PACKAGE', value: '1' }
         { name: 'Auth__Google__ClientId', value: googleClientId }
         { name: 'Auth__Google__ClientSecret', value: googleClientSecret }
         { name: 'Auth__AllowedEmails__0', value: allowedEmail }
@@ -85,6 +87,21 @@ resource web 'Microsoft.Web/sites@2023-12-01' = {
           connectionString: 'Server=tcp:${sqlServer.properties.fullyQualifiedDomainName},1433;Database=${dbName};User ID=${sqlAdminLogin};Password=${sqlAdminPassword};Encrypt=True;TrustServerCertificate=False;Connect Timeout=60;'
         }
       ]
+    }
+  }
+}
+
+// Az app konzolkimenete (pl. az „[indulás]” időbélyegek) a LogFiles alá kerül, 3 napig.
+resource webLogs 'Microsoft.Web/sites/config@2023-12-01' = {
+  parent: web
+  name: 'logs'
+  properties: {
+    httpLogs: {
+      fileSystem: {
+        enabled: true
+        retentionInDays: 3
+        retentionInMb: 100
+      }
     }
   }
 }

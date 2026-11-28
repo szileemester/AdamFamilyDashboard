@@ -57,6 +57,9 @@ Fontosabb döntések:
 - **Hideg indulás:** F1-en nincs Always On, az SQL 60 perc után szünetel, és keep-alive pinget szándékosan nem
   használunk. Helyette a szerver ReadyToRun módban fordul (gyorsabb indulás), és induláskor rögtön felébreszti az
   adatbázist, hogy a két ébredés párhuzamosan menjen.
+  Az app csomagból fut (`WEBSITE_RUN_FROM_PACKAGE=1`, egy zip a hálózati meghajtón sok kis fájl helyett), a csomagból
+  kimarad a hibakereső proxy és az MSAL natív brokere. A konzolnaplóban az `[indulás]` sorok mutatják, mennyi idő
+  telt el az egyes indulási lépésekig.
 - **Frissítés:** az új service worker azonnal átveszi az irányítást (`skipWaiting`), az oldal egyszer újratölt, így
   egy push után nem marad a régi, gyorsítótárazott verzió.
 
