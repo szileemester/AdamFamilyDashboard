@@ -2,7 +2,7 @@ using AdaManagement.Server.Tournaments.Application;
 using AdaManagement.Server.Tournaments.Domain.Exceptions;
 using AdaManagement.Shared.Tournaments;
 using FluentValidation;
-using Microsoft.Data.SqlClient;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 
 namespace AdaManagement.Server.Api;
@@ -110,8 +110,8 @@ public static class TournamentEndpoints
         {
             return Results.Problem(title: e.Message, detail: e.Message, statusCode: StatusCodes.Status404NotFound);
         }
-        // Csak a két „valaki megelőzött” eset: elveszett sorverzió-ellenőrzés és egyedi kulcs ütközése (2601/2627).
-        catch (DbUpdateException e) when (e is DbUpdateConcurrencyException || e.InnerException is SqlException { Number: 2601 or 2627 })
+        // Csak a két „valaki megelőzött” eset: elveszett sorverzió-ellenőrzés és egyedi kulcs ütközése (23505).
+        catch (DbUpdateException e) when (e is DbUpdateConcurrencyException || e.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
             const string message = "Közben valaki más is módosította. Töltsd újra, és próbáld meg ismét.";
             return Results.Problem(title: message, detail: message, statusCode: StatusCodes.Status409Conflict);

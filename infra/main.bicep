@@ -1,7 +1,7 @@
 // AdaManagement – ingyenes Azure infrastruktúra.
-// App Service F1 (Linux) + Azure SQL Database free offer (auto-pause, ha elfogy a havi keret) + 1 €-s budget riasztás.
+// App Service F1 (Linux) + 1 €-s budget riasztás. Az adatbázis a Neon ingyenes PostgreSQL-je (Azure-on kívül, ~1 mp ébredés).
 // Telepítés (erőforráscsoport szinten):
-//   az deployment group create -g <rg> -f infra/main.bicep -p infra/main.parameters.json -p sqlAdminPassword=... googleClientSecret=...
+//   az deployment group create -g <rg> -f infra/main.bicep -p infra/main.parameters.json -p dbConnectionString=... googleClientSecret=...
 
 @description('Egyedi névelőtag (kisbetű, szám), pl. ada-szile. Ebből lesz a <prefix>.azurewebsites.net cím.')
 @minLength(3)
@@ -10,12 +10,9 @@ param namePrefix string
 
 param location string = resourceGroup().location
 
-@description('SQL admin felhasználónév.')
-param sqlAdminLogin string = 'adaadmin'
-
 @secure()
-@description('SQL admin jelszó (erős, legalább 12 karakter).')
-param sqlAdminPassword string
+@description('A Neon PostgreSQL kapcsolati sztringje (Npgsql formátum: Host=...;Database=...;Username=...;Password=...;SSL Mode=Require).')
+param dbConnectionString string
 
 @description('Google OAuth kliens azonosító.')
 param googleClientId string
@@ -33,12 +30,8 @@ param budgetEmail string
 @description('A budget kezdőnapja: egy hónap első napja, pl. 2026-11-01. Később nem módosítható.')
 param budgetStartDate string
 
-@description('Az SQL szerver neve (globálisan egyedi, kisbetű). Akkor írd át, ha a név foglalt, pl. egy elbukott telepítés után.')
-param sqlServerName string = '${namePrefix}-sql'
-
 var webAppName = namePrefix
 var planName = '${namePrefix}-plan'
-var dbName = 'adamanagement'
 
 // ---------- App Service: F1 (ingyenes) Linux ----------
 
@@ -82,9 +75,8 @@ resource web 'Microsoft.Web/sites@2023-12-01' = {
       connectionStrings: [
         {
           name: 'Default'
-          type: 'SQLAzure'
-          // Connect Timeout=60: a serverless adatbázis ébredése eltarthat egy ideig.
-          connectionString: 'Server=tcp:${sqlServer.properties.fullyQualifiedDomainName},1433;Database=${dbName};User ID=${sqlAdminLogin};Password=${sqlAdminPassword};Encrypt=True;TrustServerCertificate=False;Connect Timeout=60;'
+          type: 'PostgreSQL'
+          connectionString: dbConnectionString
         }
       ]
     }
@@ -103,51 +95,6 @@ resource webLogs 'Microsoft.Web/sites/config@2023-12-01' = {
         retentionInMb: 100
       }
     }
-  }
-}
-
-// ---------- Azure SQL: free offer ----------
-
-resource sqlServer 'Microsoft.Sql/servers@2023-08-01-preview' = {
-  name: sqlServerName
-  location: location
-  properties: {
-    administratorLogin: sqlAdminLogin
-    administratorLoginPassword: sqlAdminPassword
-    minimalTlsVersion: '1.2'
-    publicNetworkAccess: 'Enabled'
-  }
-}
-
-// Csak Azure-szolgáltatások (az App Service) érhetik el. A GitHub Actions a migráció idejére ideiglenes szabályt vesz fel.
-resource allowAzure 'Microsoft.Sql/servers/firewallRules@2023-08-01-preview' = {
-  parent: sqlServer
-  name: 'AllowAllWindowsAzureIps'
-  properties: {
-    startIpAddress: '0.0.0.0'
-    endIpAddress: '0.0.0.0'
-  }
-}
-
-resource db 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
-  parent: sqlServer
-  name: dbName
-  location: location
-  sku: {
-    name: 'GP_S_Gen5_2' // General Purpose serverless – ez kell a free offerhez
-    tier: 'GeneralPurpose'
-    family: 'Gen5'
-    capacity: 2
-  }
-  properties: {
-    useFreeLimit: true
-    // FONTOS: ha elfogy a havi ingyenes keret, az adatbázis a hónap végéig szünetel, NEM számláz.
-    freeLimitExhaustionBehavior: 'AutoPause'
-    autoPauseDelay: 60
-    minCapacity: json('0.5')
-    maxSizeBytes: 34359738368 // 32 GB
-    requestedBackupStorageRedundancy: 'Local'
-    zoneRedundant: false
   }
 }
 
@@ -183,5 +130,4 @@ resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
 
 output webAppUrl string = 'https://${web.properties.defaultHostName}'
 output googleRedirectUri string = 'https://${web.properties.defaultHostName}/signin-google'
-output sqlServerName string = sqlServer.name
 output webAppName string = web.name

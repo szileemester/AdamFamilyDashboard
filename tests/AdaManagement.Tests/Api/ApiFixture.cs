@@ -4,11 +4,10 @@ using AdaManagement.Shared;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Testcontainers.MsSql;
+using Testcontainers.PostgreSql;
 
 namespace AdaManagement.Tests.Api;
 
@@ -21,13 +20,13 @@ public sealed class TestClock : TimeProvider
 }
 
 /// <summary>
-/// Végpont-tesztek közös környezete: egy valódi SQL Server Docker-konténerben (Testcontainers), rajta a migrációk,
+/// Végpont-tesztek közös környezete: egy valódi PostgreSQL Docker-konténerben (Testcontainers), rajta a migrációk,
 /// és a szerver a memóriában (WebApplicationFactory). A belépés a fejlesztői /account/dev-login úton megy (nincs Google).
 /// A konténer az összes végpont-tesztnek közös, ezért minden teszt a saját maga létrehozta adatokon ellenőriz.
 /// </summary>
 public sealed class ApiFixture : IAsyncLifetime
 {
-    private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
+    private readonly PostgreSqlContainer _sql = new PostgreSqlBuilder("postgres:17").WithDatabase("AdaApiTests").Build();
 
     public WebApplicationFactory<Program> Factory { get; private set; } = null!;
     public TestClock Clock { get; } = new();
@@ -35,24 +34,16 @@ public sealed class ApiFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _sql.StartAsync();
-        // Az adatbázist előre létrehozzuk: az app újrapróbálási stratégiája a „nincs ilyen adatbázis” hibát átmenetinek
-        // veszi, így a Migrate percekig várna rá.
-        await using (var master = new SqlConnection(_sql.GetConnectionString()))
-        {
-            await master.OpenAsync();
-            await using var create = new SqlCommand("CREATE DATABASE AdaApiTests", master);
-            await create.ExecuteNonQueryAsync();
-        }
-        var connectionString = new SqlConnectionStringBuilder(_sql.GetConnectionString()) { InitialCatalog = "AdaApiTests" }.ConnectionString;
+        var connectionString = _sql.GetConnectionString();
 
         // Migráció még a szerver indulása előtt (induláskor már olvasná a táblákat, pl. a sütikulcsokat).
-        await using (var migrator = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlServer(connectionString).Options))
+        await using (var migrator = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(connectionString).Options))
             await migrator.Database.MigrateAsync();
 
         Factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Development"); // dev-login elérhető, Google nélkül
-            // Az alkalmazás saját forrásai (appsettings.Development.json: LocalDB!) után jön, így ez nyer. Csak a lustán
+            // Az alkalmazás saját forrásai (appsettings.Development.json: a helyi fejlesztői Postgres!) után jön, így ez nyer. Csak a lustán
             // (kérésenként) olvasott értéket lehet így felülírni: az engedélyezett címeket a Program már korábban
             // beolvassa, ezért a belépés a fejlesztői beállítás dev@localhost címével megy.
             b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
@@ -64,9 +55,9 @@ public sealed class ApiFixture : IAsyncLifetime
 
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        // Biztosíték: a tesztek soha ne a fejlesztői (LocalDB) adatbázison fussanak.
+        // Biztosíték: a tesztek soha ne a fejlesztői (helyi Postgres) adatbázison fussanak.
         var used = db.Database.GetConnectionString() ?? "";
-        if (!used.Contains("AdaApiTests") || used.Contains("localdb", StringComparison.OrdinalIgnoreCase))
+        if (!used.Contains("Database=AdaApiTests") || used.Contains("Database=adamanagement", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("A teszt nem a konténeres adatbázisra csatlakozna: " + used);
     }
 

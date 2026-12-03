@@ -60,23 +60,11 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      # Az SQL tűzfal csak az Azure-szolgáltatásokat engedi: a futó gép IP-jét a migráció idejére vesszük fel.
-      - name: Ideiglenes SQL tűzfalszabály
-        run: |
-          IP=$(curl -s https://api.ipify.org)
-          az sql server firewall-rule create -g "${{ vars.AZURE_RESOURCE_GROUP }}" -s "${{ vars.AZURE_SQL_SERVER }}" \
-            -n "gh-${{ github.run_id }}" --start-ip-address "$IP" --end-ip-address "$IP"
-
+      # A Neon PostgreSQL-re (jelszó + TLS védi, tűzfalszabály nem kell).
       - name: Adatbázis migráció
         run: |
           chmod +x efbundle
-          ./efbundle --connection "${{ secrets.SQL_CONNECTION_STRING }}"
-
-      - name: Tűzfalszabály törlése
-        if: always()
-        run: |
-          az sql server firewall-rule delete -g "${{ vars.AZURE_RESOURCE_GROUP }}" -s "${{ vars.AZURE_SQL_SERVER }}" \
-            -n "gh-${{ github.run_id }}" || true
+          ./efbundle --connection "${{ secrets.DB_CONNECTION_STRING }}"
 
       # Csomagból futtatás: az app egyetlen zipként csatolódik fel, nem fájlonként olvasódik a hálózati meghajtóról
       # (gyorsabb hideg indulás F1-en). A beállítás a Bicepben is szerepel; itt a telepítés előtt biztosra megyünk.

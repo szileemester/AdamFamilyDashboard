@@ -21,7 +21,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -31,10 +31,9 @@
   </PropertyGroup>
 
   <!-- Élesben fölösleges, nagy fájlok kihagyása (kisebb csomag, gyorsabb hideg indulás): a Blazor hibakereső proxy csak
-       fejlesztéskor fut, az MSAL natív brokerét (Windows-bejelentkezés) az SQL-kapcsolat nem használja. -->
+       fejlesztéskor fut. -->
   <Target Name="TrimPublishOutput" AfterTargets="Publish">
     <RemoveDir Directories="$(PublishDir)BlazorDebugProxy" />
-    <Delete Files="$(PublishDir)libmsalruntime.so" />
   </Target>
 
 </Project>

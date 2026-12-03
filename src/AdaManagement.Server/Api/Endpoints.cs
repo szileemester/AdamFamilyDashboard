@@ -134,7 +134,12 @@ public static class Endpoints
         g.MapGet("/completed", async (AppDbContext db, string? q, CancellationToken ct) =>
         {
             var query = db.Tasks.Where(t => t.CompletedAt != null);
-            if (!string.IsNullOrWhiteSpace(q)) query = query.Where(t => t.Title.Contains(q) || (t.Notes != null && t.Notes.Contains(q)));
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                // Kis- és nagybetű-független keresés (Postgresen a LIKE érzékeny); a %, _ és \ szó szerint értendő.
+                var pattern = "%" + q.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_") + "%";
+                query = query.Where(t => EF.Functions.ILike(t.Title, pattern) || (t.Notes != null && EF.Functions.ILike(t.Notes, pattern)));
+            }
             return await query.OrderByDescending(t => t.CompletedAt).Take(200).Select(Mapping.TaskToDto).ToListAsync(ct);
         });
 
@@ -270,7 +275,7 @@ public static class Endpoints
         {
             if (Validate.StoryEntry(dto) is { Count: > 0 } errors) return Results.ValidationProblem(errors);
             if (await EditableTaskErrorAsync(db, id, ct) is { } error) return error;
-            var entry = new TaskStoryEntry { TaskItemId = id, At = dto.At, Text = dto.Text.Trim() };
+            var entry = new TaskStoryEntry { TaskItemId = id, At = dto.At.ToUniversalTime(), Text = dto.Text.Trim() };
             db.StoryEntries.Add(entry);
             await db.SaveChangesAsync(ct);
             return Results.Ok(entry.ToDto());
@@ -282,7 +287,7 @@ public static class Endpoints
             if (await EditableTaskErrorAsync(db, id, ct) is { } error) return error;
             var entry = await db.StoryEntries.SingleOrDefaultAsync(e => e.Id == entryId && e.TaskItemId == id, ct);
             if (entry is null) return Results.NotFound();
-            entry.At = dto.At;
+            entry.At = dto.At.ToUniversalTime(); // Postgres timestamptz: csak UTC (0 eltolás) írható.
             entry.Text = dto.Text.Trim();
             await db.SaveChangesAsync(ct);
             return Results.Ok(entry.ToDto());

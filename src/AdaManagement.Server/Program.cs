@@ -15,10 +15,10 @@ Mark("Program eleje");
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(
+builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(
     builder.Configuration.GetConnectionString("Default"),
-    // Az Azure SQL free offer serverless: szünetelés után ébredni kell neki, addig újrapróbálunk.
-    sql => sql.EnableRetryOnFailure(maxRetryCount: 8, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null)));
+    // A Neon ingyenes Postgres tétlenség után alszik, de ~1 mp alatt felébred; átmeneti hibánál pár újrapróbálás elég.
+    pg => pg.EnableRetryOnFailure(maxRetryCount: 3)));
 
 builder.Services.AddDataProtection()
     .PersistKeysToDbContext<AppDbContext>()

@@ -125,6 +125,9 @@ public class EndpointTests(ApiFixture fx)
         Assert.DoesNotContain((await api.Dashboard()).OpenTasks, t => t.Id == task.Id);
         var found = await api.Get<List<TaskDto>>($"api/tasks/completed?q={Uri.EscapeDataString(title)}");
         Assert.Equal(task.Id, Assert.Single(found).Id);
+        // A keresés kis- és nagybetű-független (Postgresen ILIKE).
+        var upper = await api.Get<List<TaskDto>>($"api/tasks/completed?q={Uri.EscapeDataString(title.ToUpperInvariant())}");
+        Assert.Equal(task.Id, Assert.Single(upper).Id);
 
         await api.Post<TaskDto>($"api/tasks/{task.Id}/reopen");
         Assert.Contains((await api.Dashboard()).OpenTasks, t => t.Id == task.Id);

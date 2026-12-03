@@ -98,10 +98,10 @@ public class TournamentConfiguration : IEntityTypeConfiguration<Tournament>
 
         builder.Property(t => t.CreatedAt).IsRequired();
 
-        // Shadow row-version (SQL Server rowversion): two requests racing to complete matches in the same
-        // tournament (e.g. NextCompletionSequence) can't silently overwrite each other - the loser gets
-        // DbUpdateConcurrencyException. (Az Adaminatorban ez a Postgres xmin oszlopa volt.)
-        builder.Property<byte[]>("Version").IsRowVersion();
+        // Shadow row-version (the Postgres xmin system column, no real column needed): two requests racing to
+        // complete matches in the same tournament (e.g. NextCompletionSequence) can't silently overwrite each
+        // other - the loser gets DbUpdateConcurrencyException.
+        builder.Property<uint>("Version").IsRowVersion();
 
         // Aggregate children are exposed as read-only collections backed by private fields.
         builder.HasMany(t => t.Participants)

@@ -40,7 +40,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.RecurringTemplate).WithMany().HasForeignKey(x => x.RecurringTemplateId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(x => new { x.RecurringTemplateId, x.OccurrenceDate })
                 .IsUnique()
-                .HasFilter("[RecurringTemplateId] IS NOT NULL AND [OccurrenceDate] IS NOT NULL");
+                .HasFilter("\"RecurringTemplateId\" IS NOT NULL AND \"OccurrenceDate\" IS NOT NULL");
             e.HasIndex(x => x.CompletedAt);
             // A feladattal együtt törlődnek (adatbázis-szinten is, így a tömeges törlésnél is).
             e.HasMany(x => x.Checklist).WithOne().HasForeignKey(x => x.TaskItemId).OnDelete(DeleteBehavior.Cascade);
