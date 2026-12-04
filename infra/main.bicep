@@ -1,5 +1,5 @@
 // AdaManagement – ingyenes Azure infrastruktúra.
-// App Service F1 (Linux) + 1 €-s budget riasztás. Az adatbázis a Neon ingyenes PostgreSQL-je (Azure-on kívül, ~1 mp ébredés).
+// App Service F1 (Windows) + 1 €-s budget riasztás. Az adatbázis a Neon ingyenes PostgreSQL-je (Azure-on kívül, ~1 mp ébredés).
 // Telepítés (erőforráscsoport szinten):
 //   az deployment group create -g <rg> -f infra/main.bicep -p infra/main.parameters.json -p dbConnectionString=... googleClientSecret=...
 
@@ -33,32 +33,35 @@ param budgetStartDate string
 var webAppName = namePrefix
 var planName = '${namePrefix}-plan'
 
-// ---------- App Service: F1 (ingyenes) Linux ----------
+// ---------- App Service: F1 (ingyenes) Windows ----------
+// Windows, mert a Linux F1 alvás után minden induláskor letölti és elindítja a .NET konténert (~38 mp);
+// Windowson az app az IIS-ben, előre telepített futtatókörnyezettel indul.
 
 resource plan 'Microsoft.Web/serverfarms@2023-12-01' = {
   name: planName
   location: location
-  kind: 'linux'
+  kind: 'app'
   sku: {
     name: 'F1'
     tier: 'Free'
   }
   properties: {
-    reserved: true // Linux
+    reserved: false // Windows
   }
 }
 
 resource web 'Microsoft.Web/sites@2023-12-01' = {
   name: webAppName
   location: location
-  kind: 'app,linux'
+  kind: 'app'
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
     siteConfig: {
-      linuxFxVersion: 'DOTNETCORE|10.0'
-      // A publish mappában a kliens runtimeconfig-ja is ott van, ezért a platform magától nem tudja, mit indítson.
-      appCommandLine: 'dotnet AdaManagement.Server.dll'
+      netFrameworkVersion: 'v10.0'
+      metadata: [ { name: 'CURRENT_STACK', value: 'dotnet' } ]
+      // F1-en csak 32 bites munkafolyamat fut: a csomag ezért win-x86-ra fordul (deploy.yml).
+      use32BitWorkerProcess: true
       alwaysOn: false // F1-en nem elérhető
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'
@@ -83,7 +86,7 @@ resource web 'Microsoft.Web/sites@2023-12-01' = {
   }
 }
 
-// Az app konzolkimenete (pl. az „[indulás]” időbélyegek) a LogFiles alá kerül, 3 napig.
+// HTTP-napló 3 napig. Az app konzolkimenete (az „[indulás]” sorok) a web.config szerint a LogFiles/stdout alá kerül.
 resource webLogs 'Microsoft.Web/sites/config@2023-12-01' = {
   parent: web
   name: 'logs'

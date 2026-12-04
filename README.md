@@ -34,13 +34,13 @@ Egyfelhasználós, ingyenesen hosztolt app. Androidon PWA-ként fut, weben böng
 | `src/AdaManagement.Shared` | DTO-k, közös születésnap-számolás, a versenyág rajzának számítása (`Tournaments/BracketLayout.cs`) |
 | `src/AdaManagement.Server/Tournaments` | A versenymodul: Domain (ágak, sorsolás, tabella), Application (szolgáltatások, validátorok), EF-leképezés a `tournament` sémában |
 | `tests/AdaManagement.Tests` | xUnit: doménlogika (ismétlődés, generálás, születésnap, versenyágak), és végpont-tesztek valódi PostgreSQL-en (Testcontainers, Docker kell hozzá) |
-| `infra/main.bicep` | Azure: App Service F1 + 1 €-s budget riasztás (az adatbázis a Neonon van) |
+| `infra/main.bicep` | Azure: App Service F1 (Windows) + 1 €-s budget riasztás (az adatbázis a Neonon van) |
 | `.github/workflows/deploy.yml` | teszt → publish → EF migration bundle → deploy |
 
 Fontosabb döntések:
 
 - **Gyors indulás:** a PWA a service worker cache-ből indul. Az utolsó dashboard a localStorage-ból azonnal látszik
-  (csak olvasható), a friss adat a háttérben jön. Az F1 alvás után kb. 30 mp alatt ébred, a Neon adatbázis kb. 1 mp alatt.
+  (csak olvasható), a friss adat a háttérben jön. Az F1 alvás után néhány tíz mp alatt ébred, a Neon adatbázis kb. 1 mp alatt.
 - **Nincs keep-alive ping:** az ébrentartás elégetné a Neon ingyenes havi számítási keretét, és az F1 kvótáját is.
 - **Auth:** a szerver intézi a Google logint, a böngésző csak HttpOnly cookie-t kap (180 nap, csúszó lejárat).
   Csak az `Auth:AllowedEmails` címei léphetnek be. A cookie-kulcsok a DB-ben vannak, így az újraindulás nem léptet ki.
@@ -59,9 +59,12 @@ Fontosabb döntések:
   1 mp alatt ébred. Ára: külső szolgáltatás, kérésenként pár tíz ms hálózati késés. Ingyenes keret: 0,5 GB tárhely.
 - **Hideg indulás:** F1-en nincs Always On, és keep-alive pinget szándékosan nem használunk. Helyette a szerver
   ReadyToRun módban fordul (gyorsabb indulás), és induláskor rögtön felébreszti az adatbázist.
+  **Windows F1, nem Linux:** a Linux F1 alvás után minden induláskor letöltötte és elindította a .NET konténert
+  (mért 38 mp a 43-ból, 2026-12-04); Windowson az app az IIS-ben indul, előre telepített futtatókörnyezettel.
+  A Windows F1 csak **32 bites** munkafolyamatot futtat, ezért a csomag `win-x86`-ra fordul; `win-x64`-gyel nem indulna.
   Az app csomagból fut (`WEBSITE_RUN_FROM_PACKAGE=1`, egy zip a hálózati meghajtón sok kis fájl helyett), a csomagból
-  kimarad a hibakereső proxy. A konzolnaplóban az `[indulás]` sorok mutatják, mennyi idő
-  telt el az egyes indulási lépésekig.
+  kimarad a hibakereső proxy. Az `[indulás]` sorok (a `web.config` stdout naplója,
+  `LogFiles/stdout_*.log`) mutatják, mennyi idő telt el az egyes indulási lépésekig.
 - **Frissítés:** az új service worker azonnal átveszi az irányítást (`skipWaiting`), az oldal egyszer újratölt, így
   egy push után nem marad a régi, gyorsítótárazott verzió.
 

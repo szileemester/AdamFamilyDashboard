@@ -29,7 +29,8 @@ jobs:
 
       - name: Publish
         # A -r miatt a szerver ReadyToRun módban fordul (lásd a csproj-t): rövidebb hideg indulás F1 alvás után.
-        run: dotnet publish src/AdaManagement.Server -c Release -o publish -r linux-x64 --self-contained false -p:DebugType=none
+        # win-x86: a Windows F1 csak 32 bites munkafolyamatot futtat.
+        run: dotnet publish src/AdaManagement.Server -c Release -o publish -r win-x86 --self-contained false -p:DebugType=none
 
       - name: EF migration bundle
         run: |
